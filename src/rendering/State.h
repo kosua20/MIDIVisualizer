@@ -125,6 +125,11 @@ public:
 		glm::vec3 stripLightColor; ///< Its color.
 		bool upright; ///< Upright piano with its action instead of the flat keyboard.
 		std::vector<std::string> uprightPath; ///< Its .piano model.
+		glm::vec3 cameraTarget; ///< Upright camera: look-at point, x as a fraction of the keyboard, y up and z back in white key widths.
+		float cameraPitch; ///< Below the horizon, degrees.
+		float cameraYaw; ///< Degrees, positive turns the view to the right.
+		float cameraDistance; ///< From the look-at point, white key widths.
+		float cameraFov; ///< Vertical field of view, degrees.
 		bool uprightHideNotes = false; ///< Debug: no notes nor particles over the upright piano (not saved).
 	};
 

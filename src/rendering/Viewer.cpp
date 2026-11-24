@@ -1160,9 +1160,38 @@ void Viewer::showKeyboardOptions(){
 		}
 		if(modelKeys){
 			ImGui::Checkbox("Hide notes (debug)##Upright", &_state.keyboard.uprightHideNotes);
+			ImGuiSameLine(COLUMN_SIZE);
+			if(ImGui::Button("Reset camera##Upright")){
+				const Upright::Settings defaults;
+				_state.keyboard.cameraTarget = defaults.cameraTarget;
+				_state.keyboard.cameraPitch = defaults.cameraPitch;
+				_state.keyboard.cameraYaw = defaults.cameraYaw;
+				_state.keyboard.cameraDistance = defaults.cameraDistance;
+				_state.keyboard.cameraFov = defaults.cameraFov;
+			}
+			ImGui::helpTooltip("Back to the default view of the upright piano");
 		}
 
 		ImGuiPushItemWidth(100);
+		if(modelKeys){
+			ImGui::SliderFloat("Look X##Camera", &_state.keyboard.cameraTarget.x, 0.0f, 1.0f, "%.3f");
+			ImGui::helpTooltip(s_keyboard_upright_camera_x_dsc);
+			ImGuiSameLine(COLUMN_SIZE);
+			ImGui::SliderFloat("Look up##Camera", &_state.keyboard.cameraTarget.y, -10.0f, 30.0f, "%.2f");
+			ImGui::helpTooltip(s_keyboard_upright_camera_y_dsc);
+			ImGui::SliderFloat("Look back##Camera", &_state.keyboard.cameraTarget.z, -10.0f, 30.0f, "%.2f");
+			ImGui::helpTooltip(s_keyboard_upright_camera_z_dsc);
+			ImGuiSameLine(COLUMN_SIZE);
+			ImGui::SliderFloat("Pitch##Camera", &_state.keyboard.cameraPitch, -89.0f, 89.0f, "%.1f deg");
+			ImGui::helpTooltip(s_keyboard_upright_camera_pitch_dsc);
+			ImGui::SliderFloat("Yaw##Camera", &_state.keyboard.cameraYaw, -180.0f, 180.0f, "%.1f deg");
+			ImGui::helpTooltip(s_keyboard_upright_camera_yaw_dsc);
+			ImGuiSameLine(COLUMN_SIZE);
+			ImGui::SliderFloat("Distance##Camera", &_state.keyboard.cameraDistance, 5.0f, 250.0f, "%.1f");
+			ImGui::helpTooltip(s_keyboard_upright_camera_distance_dsc);
+			ImGui::SliderFloat("FOV##Camera", &_state.keyboard.cameraFov, 5.0f, 100.0f, "%.1f deg");
+			ImGui::helpTooltip(s_keyboard_upright_camera_fov_dsc);
+		}
 		ImGui::SliderFloat("Note light##Keys3D", &_state.keyboard.noteLight, 0.0f, 40.0f, "%.1f");
 		ImGui::helpTooltip(s_keyboard_3d_note_light_dsc);
 		ImGuiSameLine(COLUMN_SIZE);

@@ -273,6 +273,27 @@ constexpr const char* s_color_keyboard_strip_light_dsc 		= "Color of the LED str
 constexpr const char* s_keyboard_upright_key 				= "keyboard-upright";
 constexpr const char* s_keyboard_upright_dsc 				= "Draw the keyboard as an upright piano with its action (hammers, wippens...), from a .piano model";
 
+constexpr const char* s_keyboard_upright_camera_x_key 		= "keyboard-upright-camera-x";
+constexpr const char* s_keyboard_upright_camera_x_dsc 		= "Point the camera looks at, across the keyboard (0: left end, 1: right end)";
+
+constexpr const char* s_keyboard_upright_camera_y_key 		= "keyboard-upright-camera-up";
+constexpr const char* s_keyboard_upright_camera_y_dsc 		= "Point the camera looks at, height above the keys, in white key widths";
+
+constexpr const char* s_keyboard_upright_camera_z_key 		= "keyboard-upright-camera-back";
+constexpr const char* s_keyboard_upright_camera_z_dsc 		= "Point the camera looks at, depth towards the strings, in white key widths";
+
+constexpr const char* s_keyboard_upright_camera_pitch_key 		= "keyboard-upright-camera-pitch";
+constexpr const char* s_keyboard_upright_camera_pitch_dsc 		= "Camera angle below the horizon, in degrees";
+
+constexpr const char* s_keyboard_upright_camera_yaw_key 		= "keyboard-upright-camera-yaw";
+constexpr const char* s_keyboard_upright_camera_yaw_dsc 		= "Camera turn around the vertical, in degrees (positive: to the right)";
+
+constexpr const char* s_keyboard_upright_camera_distance_key 		= "keyboard-upright-camera-distance";
+constexpr const char* s_keyboard_upright_camera_distance_dsc 		= "Camera distance from the point it looks at, in white key widths";
+
+constexpr const char* s_keyboard_upright_camera_fov_key 		= "keyboard-upright-camera-fov";
+constexpr const char* s_keyboard_upright_camera_fov_dsc 		= "Vertical field of view of the camera, in degrees";
+
 constexpr const char* s_keyboard_upright_path_key 			= "keyboard-upright-path";
 constexpr const char* s_keyboard_upright_path_dsc 			= "Model of the upright piano, a .piano file exported from the 3D model (absolute path)";
 

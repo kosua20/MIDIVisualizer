@@ -797,6 +797,11 @@ void Renderer::drawUpright(const std::shared_ptr<MIDIScene>& scene, float time, 
 	settings.backLightColor = state.backLightColor;
 	settings.stripLight = state.stripLight;
 	settings.stripLightColor = state.stripLightColor;
+	settings.cameraTarget = state.cameraTarget;
+	settings.cameraPitch = state.cameraPitch;
+	settings.cameraYaw = state.cameraYaw;
+	settings.cameraDistance = state.cameraDistance;
+	settings.cameraFov = state.cameraFov;
 	settings.noteLight = state.noteLight;
 	settings.noteLightRadius = state.noteLightRadius;
 	if(state.highlightKeys){
