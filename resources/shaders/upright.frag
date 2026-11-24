@@ -165,13 +165,14 @@ void main(){
 		color += shade(n, v, l, base, gloss, specular, backLightColor, fall * shadow(nl));
 	}
 
-	// LED strip: a line light along x. Lit from the nearest point of the line, falling off as 1/r like a long
-	// source (softer than the bulb's 1/r^2), fading out past its ends. No shadows: a long source casts soft ones.
+	// LED strip: a line light along x, facing down (lambertian emitter: the most straight down, nothing upwards).
+	// Lit from the nearest point of the line, falling off as 1/r like a long source (softer than the bulb's 1/r^2),
+	// fading out past its ends, with its shadow map.
 	if(stripLight > 0.0){
 		vec3 toStrip = vec3(clamp(p.x, stripEnds.x, stripEnds.y), stripPos.x, stripPos.y) - p;
 		float ds = length(toStrip);
 		vec3 ls = toStrip / max(ds, 1e-4);
-		float fall = stripLight * 0.6 / (1.0 + ds);
+		float fall = stripLight * 0.6 / (1.0 + ds) * clamp(ls.y, 0.0, 1.0);
 		vec3 ns = dot(normalize(In.nor), ls) < 0.0 ? -normalize(In.nor) : normalize(In.nor);
 		color += shade(n, v, ls, base, gloss, specular * 0.6, stripLightColor, fall * stripShadow(ns));
 	}
@@ -200,7 +201,12 @@ void main(){
 		color += instanceGlow[In.instance] * (0.55 + 1.2 * edge);
 	}
 
-	// Soft tone mapping, so that light does not clip.
-	color = (1.0 - exp(-color * 1.15)) / (1.0 - exp(-1.15));
+	// Soft tone mapping, so that light does not clip. Applied to the brightest channel and the color scaled with it:
+	// the hue stays (per channel, a warm light burned the lit parts white and left the rest of a key yellow).
+	float peak = max(max(color.r, color.g), color.b);
+	if(peak > 1e-5){
+		float mapped = min((1.0 - exp(-peak * 1.15)) / (1.0 - exp(-1.15)), 1.0);
+		color *= mapped / peak;
+	}
 	fragColor = vec4(color, 1.0);
 }

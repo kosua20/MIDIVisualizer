@@ -104,6 +104,35 @@ void deleteDepthTarget(GLuint & texture, GLuint & framebuffer){
 
 }
 
+/// Perspective shadow map from a point light: looking along dir, its field of view fitted to the box (lo, hi) so that
+/// the whole resolution goes to the piano; at most 80 degrees off the axis on each side. Depth planes kLightNear/Far.
+static glm::mat4 fittedLightViewProj(const glm::vec3 & eye, const glm::vec3 & dir, const glm::vec3 & up, const glm::vec3 & lo, const glm::vec3 & hi){
+	const glm::mat4 view = glm::lookAt(eye, eye + dir, up);
+	const float maxTan = std::tan(glm::radians(80.0f));
+	glm::vec2 minTan(maxTan), maxTanXY(-maxTan);
+	for(int i = 0; i < 8; ++i){
+		const glm::vec3 c((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
+		const glm::vec4 v = view * glm::vec4(c, 1.0f);
+		const float depth = -v.z;
+		glm::vec2 t;
+		if(depth > kLightNear){
+			t = glm::vec2(v.x, v.y) / depth;
+		} else {
+			// Beside or behind the light: as far as the map goes on that side.
+			t = glm::vec2(v.x >= 0.0f ? maxTan : -maxTan, v.y >= 0.0f ? maxTan : -maxTan);
+		}
+		minTan = glm::min(minTan, t);
+		maxTanXY = glm::max(maxTanXY, t);
+	}
+	// A small margin for the lookup offsets and the soft edges.
+	const glm::vec2 margin = 0.02f * (maxTanXY - minTan) + 0.01f;
+	minTan = glm::clamp(minTan - margin, -maxTan, maxTan);
+	maxTanXY = glm::clamp(maxTanXY + margin, -maxTan, maxTan);
+	maxTanXY = glm::max(maxTanXY, minTan + 0.01f);
+	const float n = kLightNear;
+	return glm::frustum(minTan.x * n, maxTanXY.x * n, minTan.y * n, maxTanXY.y * n, n, kLightFar) * view;
+}
+
 void Upright::setup(){
 	_program.init("upright_vert", "upright_frag");
 	_stripProgram.init("upright_strip_vert", "upright_strip_frag");
@@ -122,6 +151,8 @@ bool Upright::load(const std::string & path){
 	}
 	_meshes.clear();
 	_materials.clear();
+	_boxMin = glm::vec3(1e9f);
+	_boxMax = glm::vec3(-1e9f);
 	for(Texture & tex : _textures){
 		glDeleteTextures(1, &tex.color);
 		glDeleteTextures(1, &tex.normal);
@@ -251,6 +282,14 @@ bool Upright::load(const std::string & path){
 			break;
 		}
 		mesh.count = GLsizei(vertexCount);
+		// Box of the model around the anchor of a note (rails: their 0..1 length is stretched, left out).
+		if(mesh.group != RAIL){
+			for(size_t k = 0; k + 2 < vertices.size(); k += stride){
+				const glm::vec3 p(vertices[k], vertices[k + 1], vertices[k + 2]);
+				_boxMin = glm::min(_boxMin, p);
+				_boxMax = glm::max(_boxMax, p);
+			}
+		}
 		glGenVertexArrays(1, &mesh.vao);
 		glBindVertexArray(mesh.vao);
 		glGenBuffers(1, &mesh.vbo);
@@ -761,12 +800,14 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 	_program.uniform("stripMapRange", kStripMapRange);
 
 	if(!front){
-		// Shadow maps of the bulb: a point light, so perspective maps from the bulb itself with a wide field of view
-		// (160 deg). One looks down (keys, levers), one looks back (the action above the bulb, the strings, the harp).
+		// Shadow maps of the bulb: a point light, so perspective maps from the bulb itself. One looks down (keys,
+		// levers), one looks back (the action above the bulb, the strings, the harp).
 		// upright.frag linearizes their depth with the same planes.
-		const glm::mat4 lightProj = glm::perspective(glm::radians(160.0f), 1.0f, kLightNear, kLightFar);
-		_lightViewProj = lightProj * glm::lookAt(bulb, bulb - glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-		_lightViewProjBack = lightProj * glm::lookAt(bulb, bulb + glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+		// Fitted to the piano: its box (meshes at the notes on screen, rails between their ends).
+		const glm::vec3 lo(std::min(_boxMin.x + anchor[notes.front()], railLeft), _boxMin.y, _boxMin.z);
+		const glm::vec3 hi(std::max(_boxMax.x + anchor[notes.back()], railRight), _boxMax.y, _boxMax.z);
+		_lightViewProj = fittedLightViewProj(bulb, glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f), lo, hi);
+		_lightViewProjBack = fittedLightViewProj(bulb, glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 1.0f, 0.0f), lo, hi);
 		_program.uniform("lightNear", kLightNear);
 		_program.uniform("lightFar", kLightFar);
 
