@@ -81,6 +81,8 @@ private:
 		int maxNote = 127;
 		int material = 0;
 		bool uv = false; ///< Has texture coordinates and tangents (.piano v4, textured materials).
+		glm::vec3 boxMin{0.0f}; ///< Its box around the anchor of a note (fits the shadow maps of the bulb).
+		glm::vec3 boxMax{0.0f};
 	};
 
 	struct Material {
@@ -172,9 +174,6 @@ private:
 	GLuint _shadowBackFramebuffer = 0;
 	GLuint _shadowBackTexture = 0;
 	glm::mat4 _lightViewProjBack{1.0f};
-	/// Box of the model around the anchor of a note (fits the shadow maps of the bulb).
-	glm::vec3 _boxMin{1e9f};
-	glm::vec3 _boxMax{-1e9f};
 	/// Map of the LED strip, by x and by angle around it (upright_strip.vert), and its program.
 	ShaderProgram _stripProgram;
 	GLuint _stripFramebuffer = 0;

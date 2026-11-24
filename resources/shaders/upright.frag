@@ -74,12 +74,20 @@ float shadowIn(sampler2D map, mat4 viewProj, vec3 n, out bool inside){
 		return 1.0;
 	}
 	inside = true;
+	// 3x3 texels, each test weighted by how much of it a 3-texel box centred on the point covers: the shadow edge
+	// is a smooth ramp instead of texel steps.
+	vec2 size = vec2(textureSize(map, 0));
+	vec2 st = p.xy * size - 0.5;
+	vec2 f = fract(st);
+	vec2 base = (floor(st) + 0.5) / size;
 	float lit = 0.0;
-	for(int i = -1; i <= 1; ++i){
-		for(int j = -1; j <= 1; ++j){
-			float d = texture(map, p.xy + vec2(i, j) * texel).r * 2.0 - 1.0;
+	for(int i = -1; i <= 2; ++i){
+		float wx = i == -1 ? 1.0 - f.x : (i == 2 ? f.x : 1.0);
+		for(int j = -1; j <= 2; ++j){
+			float wy = j == -1 ? 1.0 - f.y : (j == 2 ? f.y : 1.0);
+			float d = texture(map, base + vec2(i, j) * texel).r * 2.0 - 1.0;
 			float occluder = 2.0 * lightNear * lightFar / (lightFar + lightNear - d * (lightFar - lightNear));
-			lit += (lp.w - bias > occluder) ? 0.0 : 1.0;
+			lit += ((lp.w - bias > occluder) ? 0.0 : 1.0) * wx * wy;
 		}
 	}
 	return lit / 9.0;

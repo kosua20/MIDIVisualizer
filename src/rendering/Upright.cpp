@@ -2,6 +2,7 @@
 #include <lodepng/lodepng.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -104,25 +105,37 @@ void deleteDepthTarget(GLuint & texture, GLuint & framebuffer){
 
 }
 
-/// Perspective shadow map from a point light: looking along dir, its field of view fitted to the box (lo, hi) so that
-/// the whole resolution goes to the piano; at most 80 degrees off the axis on each side. Depth planes kLightNear/Far.
-static glm::mat4 fittedLightViewProj(const glm::vec3 & eye, const glm::vec3 & dir, const glm::vec3 & up, const glm::vec3 & lo, const glm::vec3 & hi){
+/// Perspective shadow map from a point light, looking along dir, its field of view fitted to the corners of the boxes
+/// of the meshes that this map shades (use: true for a point it shades), so that its resolution goes to them.
+/// Corners further than 75 degrees off the axis widen it no more (the shader then falls back on the other map, or on
+/// no shadow); at most 80 degrees on each side. Depth planes kLightNear/Far.
+static glm::mat4 fittedLightViewProj(const glm::vec3 & eye, const glm::vec3 & dir, const glm::vec3 & up,
+									 const std::vector<std::pair<glm::vec3, glm::vec3>> & boxes, const std::function<bool(const glm::vec3 &)> & use){
 	const glm::mat4 view = glm::lookAt(eye, eye + dir, up);
 	const float maxTan = std::tan(glm::radians(80.0f));
-	glm::vec2 minTan(maxTan), maxTanXY(-maxTan);
-	for(int i = 0; i < 8; ++i){
-		const glm::vec3 c((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
-		const glm::vec4 v = view * glm::vec4(c, 1.0f);
-		const float depth = -v.z;
-		glm::vec2 t;
-		if(depth > kLightNear){
-			t = glm::vec2(v.x, v.y) / depth;
-		} else {
-			// Beside or behind the light: as far as the map goes on that side.
-			t = glm::vec2(v.x >= 0.0f ? maxTan : -maxTan, v.y >= 0.0f ? maxTan : -maxTan);
+	const float fitTan = std::tan(glm::radians(75.0f));
+	glm::vec2 minTan(fitTan), maxTanXY(-fitTan);
+	bool any = false;
+	for(const auto & box : boxes){
+		for(int i = 0; i < 8; ++i){
+			const glm::vec3 c((i & 1) ? box.second.x : box.first.x, (i & 2) ? box.second.y : box.first.y, (i & 4) ? box.second.z : box.first.z);
+			if(!use(c)){
+				continue;
+			}
+			const glm::vec4 v = view * glm::vec4(c, 1.0f);
+			const float depth = -v.z;
+			if(depth <= kLightNear){
+				continue;
+			}
+			const glm::vec2 t = glm::clamp(glm::vec2(v.x, v.y) / depth, -fitTan, fitTan);
+			minTan = glm::min(minTan, t);
+			maxTanXY = glm::max(maxTanXY, t);
+			any = true;
 		}
-		minTan = glm::min(minTan, t);
-		maxTanXY = glm::max(maxTanXY, t);
+	}
+	if(!any){
+		minTan = glm::vec2(-1.0f);
+		maxTanXY = glm::vec2(1.0f);
 	}
 	// A small margin for the lookup offsets and the soft edges.
 	const glm::vec2 margin = 0.02f * (maxTanXY - minTan) + 0.01f;
@@ -151,8 +164,6 @@ bool Upright::load(const std::string & path){
 	}
 	_meshes.clear();
 	_materials.clear();
-	_boxMin = glm::vec3(1e9f);
-	_boxMax = glm::vec3(-1e9f);
 	for(Texture & tex : _textures){
 		glDeleteTextures(1, &tex.color);
 		glDeleteTextures(1, &tex.normal);
@@ -282,13 +293,13 @@ bool Upright::load(const std::string & path){
 			break;
 		}
 		mesh.count = GLsizei(vertexCount);
-		// Box of the model around the anchor of a note (rails: their 0..1 length is stretched, left out).
-		if(mesh.group != RAIL){
-			for(size_t k = 0; k + 2 < vertices.size(); k += stride){
-				const glm::vec3 p(vertices[k], vertices[k + 1], vertices[k + 2]);
-				_boxMin = glm::min(_boxMin, p);
-				_boxMax = glm::max(_boxMax, p);
-			}
+		// Its box around the anchor of a note.
+		mesh.boxMin = glm::vec3(1e9f);
+		mesh.boxMax = glm::vec3(-1e9f);
+		for(size_t k = 0; k + 2 < vertices.size(); k += stride){
+			const glm::vec3 p(vertices[k], vertices[k + 1], vertices[k + 2]);
+			mesh.boxMin = glm::min(mesh.boxMin, p);
+			mesh.boxMax = glm::max(mesh.boxMax, p);
 		}
 		glGenVertexArrays(1, &mesh.vao);
 		glBindVertexArray(mesh.vao);
@@ -803,11 +814,30 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 		// Shadow maps of the bulb: a point light, so perspective maps from the bulb itself. One looks down (keys,
 		// levers), one looks back (the action above the bulb, the strings, the harp).
 		// upright.frag linearizes their depth with the same planes.
-		// Fitted to the piano: its box (meshes at the notes on screen, rails between their ends).
-		const glm::vec3 lo(std::min(_boxMin.x + anchor[notes.front()], railLeft), _boxMin.y, _boxMin.z);
-		const glm::vec3 hi(std::max(_boxMax.x + anchor[notes.back()], railRight), _boxMax.y, _boxMax.z);
-		_lightViewProj = fittedLightViewProj(bulb, glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f), lo, hi);
-		_lightViewProjBack = fittedLightViewProj(bulb, glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 1.0f, 0.0f), lo, hi);
+		// Fitted to the meshes each map shades (as upright.frag picks the map): boxes of the meshes at the notes on
+		// screen, rails between their ends.
+		std::vector<std::pair<glm::vec3, glm::vec3>> boxes;
+		boxes.reserve(_meshes.size());
+		for(const Mesh & mesh : _meshes){
+			if(mesh.group == RAIL){
+				boxes.emplace_back(glm::vec3(railLeft, mesh.boxMin.y, mesh.boxMin.z), glm::vec3(railRight, mesh.boxMax.y, mesh.boxMax.z));
+				continue;
+			}
+			float lo = 1e9f, hi = -1e9f;
+			for(int n : notes){
+				if(((mesh.mask >> (n % 12)) & 1u) == 0 || n < mesh.minNote || n > mesh.maxNote){
+					continue;
+				}
+				lo = std::min(lo, anchor[n]);
+				hi = std::max(hi, anchor[n]);
+			}
+			if(lo <= hi){
+				boxes.emplace_back(mesh.boxMin + glm::vec3(lo, 0.0f, 0.0f), mesh.boxMax + glm::vec3(hi, 0.0f, 0.0f));
+			}
+		}
+		const auto usesBack = [&bulb](const glm::vec3 & p){ return p.z - bulb.z > bulb.y - p.y; };
+		_lightViewProj = fittedLightViewProj(bulb, glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f), boxes, [&usesBack](const glm::vec3 & p){ return !usesBack(p); });
+		_lightViewProjBack = fittedLightViewProj(bulb, glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 1.0f, 0.0f), boxes, usesBack);
 		_program.uniform("lightNear", kLightNear);
 		_program.uniform("lightFar", kLightFar);
 
