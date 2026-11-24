@@ -234,6 +234,48 @@ constexpr const char* s_keyboard_size_dsc 					= "Vertical size of the keyboard"
 constexpr const char* s_keyboard_minor_height_key 			= "keyboard-minor-height";
 constexpr const char* s_keyboard_minor_height_dsc 			= "Vertical fraction of the keyboard taken by minor keys";
 
+constexpr const char* s_keyboard_3d_fill_light_key 			= "keyboard-3d-fill-light";
+constexpr const char* s_keyboard_3d_fill_light_dsc 			= "Light from the viewer on the upright piano, shows the key fronts";
+
+constexpr const char* s_keyboard_3d_ambient_key 			= "keyboard-3d-ambient";
+constexpr const char* s_keyboard_3d_ambient_dsc 			= "Ambient light on the upright piano, in the color of the bulb";
+
+constexpr const char* s_keyboard_3d_note_light_key 			= "keyboard-3d-note-light";
+constexpr const char* s_keyboard_3d_note_light_dsc 			= "Intensity of the light emitted where a note touches its key";
+
+constexpr const char* s_keyboard_3d_note_radius_key 		= "keyboard-3d-note-light-radius";
+constexpr const char* s_keyboard_3d_note_radius_dsc 		= "Falloff radius of the note light, in white key widths";
+
+constexpr const char* s_keyboard_3d_key_speed_key 			= "keyboard-3d-key-speed";
+constexpr const char* s_keyboard_3d_key_speed_dsc 			= "Speed of the keys going down and up (lower: heavier keys)";
+
+constexpr const char* s_keyboard_3d_back_light_key 			= "keyboard-3d-back-light";
+constexpr const char* s_keyboard_3d_back_light_dsc 			= "Constant warm bulb above the upright piano, with shadows";
+
+constexpr const char* s_keyboard_3d_back_radius_key 		= "keyboard-3d-back-light-radius";
+constexpr const char* s_keyboard_3d_back_radius_dsc 		= "Falloff radius of the bulb, in white key widths";
+
+constexpr const char* s_keyboard_3d_back_position_key 		= "keyboard-3d-back-light-position";
+constexpr const char* s_keyboard_3d_back_position_dsc 		= "Where the bulb stands along the keyboard (0: left, 1: right)";
+
+constexpr const char* s_keyboard_3d_back_height_key 		= "keyboard-3d-back-light-height";
+constexpr const char* s_keyboard_3d_back_height_dsc 		= "Height of the bulb above the white keys, in white key widths";
+
+constexpr const char* s_color_keyboard_back_light_key 		= "color-keyboard-back-light";
+constexpr const char* s_color_keyboard_back_light_dsc 		= "Color of the back light of the upright piano";
+
+constexpr const char* s_keyboard_3d_strip_light_key 		= "keyboard-3d-strip-light";
+constexpr const char* s_keyboard_3d_strip_light_dsc 		= "Soft LED strip along the whole keyboard, above the back of the keys";
+
+constexpr const char* s_color_keyboard_strip_light_key 		= "color-keyboard-strip-light";
+constexpr const char* s_color_keyboard_strip_light_dsc 		= "Color of the LED strip above the keys";
+
+constexpr const char* s_keyboard_upright_key 				= "keyboard-upright";
+constexpr const char* s_keyboard_upright_dsc 				= "Draw the keyboard as an upright piano with its action (hammers, wippens...), from a .piano model";
+
+constexpr const char* s_keyboard_upright_path_key 			= "keyboard-upright-path";
+constexpr const char* s_keyboard_upright_path_dsc 			= "Model of the upright piano, a .piano file exported from the 3D model (absolute path)";
+
 constexpr const char* s_show_horiz_lines_key 				= "show-horiz-lines";
 constexpr const char* s_show_horiz_lines_dsc 				= "Should horizontal score lines be shown";
 

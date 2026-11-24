@@ -4,6 +4,7 @@
 #include "../helpers/System.h"
 #include "../resources/strings.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui/imgui.h>
@@ -259,15 +260,27 @@ void Viewer::drawScene(bool transparentBG){
 
 	glClear(GL_COLOR_BUFFER_BIT);
 
+	// Upright piano: its action is drawn right above the background image, under the notes.
+	const bool upright = uprightActive();
+	_renderer.setUprightNotes(upright);
+	bool uprightBackDrawn = !upright;
+
 	// Draw the layers in order.
 	for (int i = 0; i < _state.layersMap.size(); ++i) {
 		const int layerId = _state.layersMap[i];
 		if (layerId >= _layers.size()) {
 			continue;
 		}
+		if(!uprightBackDrawn && layerId != Layer::BGTEXTURE && layerId != Layer::BLUR && layerId != Layer::BGCOLOR){
+			_renderer.drawUpright(_scene, _timer, invSizeFb, _state.keyboard, _state.keyboard.customKeyColors ? _state.keyboard.majorColor : _state.notes.majorColors, _state.keyboard.customKeyColors ? _state.keyboard.minorColor : _state.notes.minorColors, false);
+			uprightBackDrawn = true;
+		}
 		if (_layers[layerId].draw && *(_layers[layerId].toggle)) {
 			(this->*_layers[layerId].draw)(invSizeFb);
 		}
+	}
+	if(!uprightBackDrawn){
+		_renderer.drawUpright(_scene, _timer, invSizeFb, _state.keyboard, _state.keyboard.customKeyColors ? _state.keyboard.majorColor : _state.notes.majorColors, _state.keyboard.customKeyColors ? _state.keyboard.minorColor : _state.notes.minorColors, false);
 	}
 
 	_renderFramebuffer->unbind();
@@ -295,11 +308,11 @@ void Viewer::blurPrepass() {
 	glViewport(0, 0, _particlesFramebuffer->_width, _particlesFramebuffer->_height);
 	// Draw blurred particles from previous frames.
 	_passthrough.draw(_blurFramebuffer1->textureId(), _timer);
-	if (_state.showParticles) {
+	if (_state.showParticles && !(uprightActive() && _state.keyboard.uprightHideNotes)) {
 		// Draw the new particles.
 		_renderer.drawParticles(_scene, _timer, invSizeB, _state.particles, true);
 	}
-	if (_state.showBlurNotes) {
+	if (_state.showBlurNotes && !(uprightActive() && _state.keyboard.uprightHideNotes)) {
 		// Draw the notes.
 		_renderer.drawNotes(_scene, _timer * _state.scrollSpeed, invSizeB, _state.notes, _state.reverseScroll, true);
 	}
@@ -348,6 +361,10 @@ void Viewer::drawBlur(const glm::vec2 &) {
 }
 
 void Viewer::drawParticles(const glm::vec2 & invSize) {
+	if(uprightActive() && _state.keyboard.uprightHideNotes){
+		// Debug: notes and particles hidden, to look at the keys and the action.
+		return;
+	}
 	_renderer.drawParticles(_scene, _timer, invSize, _state.particles, false);
 }
 
@@ -362,10 +379,18 @@ void Viewer::drawScore(const glm::vec2 & invSize) {
 void Viewer::drawKeyboard(const glm::vec2 & invSize) {
 	const ColorArray & majColors = _state.keyboard.customKeyColors ? _state.keyboard.majorColor : _state.notes.majorColors;
 	const ColorArray & minColors = _state.keyboard.customKeyColors ? _state.keyboard.minorColor : _state.notes.minorColors;
+	if(uprightActive()){
+		_renderer.drawUpright(_scene, _timer, invSize, _state.keyboard, majColors, minColors, true);
+		return;
+	}
 	_renderer.drawKeyboard(_scene, _timer, invSize, _state.keyboard.edgeColor, _state.keyboard.backColor, majColors, minColors, _state.keyboard.highlightKeys);
 }
 
 void Viewer::drawNotes(const glm::vec2 & invSize) {
+	if(uprightActive() && _state.keyboard.uprightHideNotes){
+		// Debug: notes and particles hidden, to look at the keys and the action.
+		return;
+	}
 	glEnable(GL_BLEND);
 	_renderer.drawNotes(_scene, _timer * _state.scrollSpeed, invSize, _state.notes, _state.reverseScroll, false);
 	glDisable(GL_BLEND);
@@ -377,10 +402,14 @@ void Viewer::drawFlashes(const glm::vec2 & invSize) {
 
 void Viewer::drawPedals(const glm::vec2 & invSize){
 	// Extra shift above the waves.
-	_renderer.drawPedals(_scene, _timer, invSize, _state.pedals, _state.keyboard.size + (_state.showWave ? 0.01f : 0.0f), _state.horizontalScroll);
+	_renderer.drawPedals(_scene, _timer, invSize, _state.pedals, _state.keyboard.size + (_state.showWave && !(uprightActive() && _state.keyboard.uprightHideNotes) ? 0.01f : 0.0f), _state.horizontalScroll);
 }
 
 void Viewer::drawWaves(const glm::vec2 & invSize){
+	if(uprightActive() && _state.keyboard.uprightHideNotes){
+		// Debug: the wave goes with the notes, to look at the keys and the action.
+		return;
+	}
 	_renderer.drawWaves(_scene, _timer, invSize, _state.waves, _state.keyboard.size);
 }
 
@@ -1108,6 +1137,94 @@ void Viewer::showKeyboardOptions(){
 			ImGui::PopItemWidth();
 		}
 	}
+
+	ImGui::Checkbox("Upright piano", &_state.keyboard.upright);
+	ImGui::helpTooltip(s_keyboard_upright_dsc);
+	if(_state.keyboard.upright){
+		ImGuiSameLine(COLUMN_SIZE);
+		if(ImGui::Button("Load model...##Upright")){
+			char *outPath = nullptr;
+			int res = sr_gui_ask_load_file("Select piano model", "", "piano", &outPath);
+			System::forceLocale();
+			if(res == SR_GUI_VALIDATED && outPath){
+				_state.keyboard.uprightPath = { std::string(outPath) };
+			}
+			free(outPath);
+		}
+		ImGui::helpTooltip(s_keyboard_upright_path_dsc);
+		const bool modelKeys = uprightActive();
+		if(_state.keyboard.uprightPath.empty()){
+			ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "Choose a .piano model (flat keys meanwhile)");
+		} else if(!_renderer.uprightError().empty()){
+			ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", _renderer.uprightError().c_str());
+		}
+		if(modelKeys){
+			ImGui::Checkbox("Hide notes (debug)##Upright", &_state.keyboard.uprightHideNotes);
+		}
+
+		ImGuiPushItemWidth(100);
+		ImGui::SliderFloat("Note light##Keys3D", &_state.keyboard.noteLight, 0.0f, 40.0f, "%.1f");
+		ImGui::helpTooltip(s_keyboard_3d_note_light_dsc);
+		ImGuiSameLine(COLUMN_SIZE);
+		ImGui::SliderFloat("Radius##Keys3D", &_state.keyboard.noteLightRadius, 0.2f, 10.0f, "%.1f");
+		ImGui::helpTooltip(s_keyboard_3d_note_radius_dsc);
+
+		ImGui::SliderFloat("Fill light##Keys3D", &_state.keyboard.fillLight, 0.0f, 2.0f, "%.2f");
+		ImGui::helpTooltip(s_keyboard_3d_fill_light_dsc);
+		ImGuiSameLine(COLUMN_SIZE);
+		ImGui::SliderFloat("Ambient##Keys3D", &_state.keyboard.ambientLight, 0.0f, 4.0f, "%.2f");
+		ImGui::helpTooltip(s_keyboard_3d_ambient_dsc);
+
+		ImGui::SliderFloat("Key speed##Keys3D", &_state.keyboard.keySpeed, 0.2f, 3.0f, "%.2fx");
+		ImGui::helpTooltip(s_keyboard_3d_key_speed_dsc);
+
+		ImGui::SliderFloat("Bulb##Keys3D", &_state.keyboard.backLight, 0.0f, 100.0f, "%.1f");
+		ImGui::helpTooltip(s_keyboard_3d_back_light_dsc);
+		ImGuiSameLine(COLUMN_SIZE);
+		ImGui::SliderFloat("Bulb position##Keys3D", &_state.keyboard.backLightPosition, 0.0f, 1.0f, "%.2f");
+		ImGui::helpTooltip(s_keyboard_3d_back_position_dsc);
+
+		if(ImGui::SliderFloat("Bulb radius##Keys3D", &_state.keyboard.backLightRadius, 0.0f, 10.0f, "%.2f")){
+			// Steps of 0.05.
+			_state.keyboard.backLightRadius = std::round(_state.keyboard.backLightRadius * 20.0f) / 20.0f;
+		}
+		ImGui::helpTooltip(s_keyboard_3d_back_radius_dsc);
+		ImGuiSameLine(COLUMN_SIZE);
+		ImGui::SliderFloat("Bulb height##Keys3D", &_state.keyboard.backLightHeight, 0.0f, 10.0f, "%.2f");
+		ImGui::helpTooltip(s_keyboard_3d_back_height_dsc);
+		ImGui::PopItemWidth();
+
+		ImGuiPushItemWidth(25);
+		ImGui::ColorEdit3("Bulb color##Keys3D", &_state.keyboard.backLightColor[0], ImGuiColorEditFlags_NoInputs);
+		ImGui::helpTooltip(s_color_keyboard_back_light_dsc);
+		ImGui::PopItemWidth();
+		// LED strip above the keys.
+		ImGuiPushItemWidth(100);
+		ImGui::SliderFloat("LED strip##Keys3D", &_state.keyboard.stripLight, 0.0f, 10.0f, "%.2f");
+		ImGui::helpTooltip(s_keyboard_3d_strip_light_dsc);
+		ImGui::PopItemWidth();
+		ImGuiSameLine(COLUMN_SIZE);
+		ImGuiPushItemWidth(25);
+		ImGui::ColorEdit3("LED color##Keys3D", &_state.keyboard.stripLightColor[0], ImGuiColorEditFlags_NoInputs);
+		ImGui::helpTooltip(s_color_keyboard_strip_light_dsc);
+		ImGui::PopItemWidth();
+	}
+}
+
+bool Viewer::uprightActive(){
+	if(!(_state.showKeyboard && _state.keyboard.upright && !_state.horizontalScroll)){
+		return false;
+	}
+	// The settings parser splits paths at spaces.
+	std::string path;
+	for(const std::string& part : _state.keyboard.uprightPath){
+		path += (path.empty() ? "" : " ") + part;
+	}
+	if(path.size() > 1 && path[0] == '~' && std::getenv("HOME")){
+		path = std::string(std::getenv("HOME")) + path.substr(1);
+	}
+	_renderer.loadUpright(path);
+	return _renderer.uprightLoaded();
 }
 
 void Viewer::showPedalOptions(){

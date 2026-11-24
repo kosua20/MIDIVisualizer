@@ -256,6 +256,21 @@ void State::defineOptions(){
 	_sharedInfos[s_color_keyboard_key] 			= {Category::KEYBOARD, s_color_keyboard_dsc, Type::COLOR};
 	_sharedInfos[s_keyboard_size_key] 			= {Category::KEYBOARD, s_keyboard_size_dsc, Type::FLOAT, {0.0f, 1.0f}};
 	_sharedInfos[s_keyboard_minor_height_key] 	= {Category::KEYBOARD, s_keyboard_minor_height_dsc, Type::FLOAT, {0.0f, 1.0f}};
+	_sharedInfos[s_keyboard_3d_fill_light_key] 	= {Category::KEYBOARD, s_keyboard_3d_fill_light_dsc, Type::FLOAT, {0.0f, 2.0f}};
+	_sharedInfos[s_keyboard_3d_ambient_key] 	= {Category::KEYBOARD, s_keyboard_3d_ambient_dsc, Type::FLOAT, {0.0f, 4.0f}};
+	_sharedInfos[s_keyboard_3d_note_light_key] 	= {Category::KEYBOARD, s_keyboard_3d_note_light_dsc, Type::FLOAT, {0.0f, 40.0f}};
+	_sharedInfos[s_keyboard_3d_note_radius_key] = {Category::KEYBOARD, s_keyboard_3d_note_radius_dsc, Type::FLOAT, {0.2f, 10.0f}};
+	_sharedInfos[s_keyboard_3d_key_speed_key] 	= {Category::KEYBOARD, s_keyboard_3d_key_speed_dsc, Type::FLOAT, {0.2f, 3.0f}};
+	_sharedInfos[s_keyboard_3d_back_light_key] 	= {Category::KEYBOARD, s_keyboard_3d_back_light_dsc, Type::FLOAT, {0.0f, 100.0f}};
+	_sharedInfos[s_keyboard_3d_back_radius_key] = {Category::KEYBOARD, s_keyboard_3d_back_radius_dsc, Type::FLOAT, {0.0f, 10.0f}};
+	_sharedInfos[s_keyboard_3d_back_position_key] = {Category::KEYBOARD, s_keyboard_3d_back_position_dsc, Type::FLOAT, {0.0f, 1.0f}};
+	_sharedInfos[s_keyboard_3d_back_height_key] = {Category::KEYBOARD, s_keyboard_3d_back_height_dsc, Type::FLOAT, {0.0f, 10.0f}};
+	_sharedInfos[s_color_keyboard_back_light_key] = {Category::KEYBOARD, s_color_keyboard_back_light_dsc, Type::COLOR};
+	_sharedInfos[s_keyboard_3d_strip_light_key] = {Category::KEYBOARD, s_keyboard_3d_strip_light_dsc, Type::FLOAT, {0.0f, 10.0f}};
+	_sharedInfos[s_color_keyboard_strip_light_key] = {Category::KEYBOARD, s_color_keyboard_strip_light_dsc, Type::COLOR};
+	_sharedInfos[s_keyboard_upright_key] 		= {Category::KEYBOARD, s_keyboard_upright_dsc, Type::BOOLEAN};
+	_sharedInfos[s_keyboard_upright_path_key] 	= {Category::KEYBOARD, s_keyboard_upright_path_dsc, Type::PATH};
+
 
 	// Score
 	_sharedInfos[s_show_horiz_lines_key] 			= {Category::SCORE, s_show_horiz_lines_dsc, Type::BOOLEAN};
@@ -324,7 +339,6 @@ size_t State::helpText(std::string & configOpts){
 
 	std::array<std::vector<std::string>, size_t(OptionInfos::Category::COUNT)> linesPerCategory;
 	static const std::array<std::string, size_t(OptionInfos::Category::COUNT)> categoryNames = {
-		"General", "Playback", "Effect layers", "Notes", "Flashes", "Particles", "Keyboard", "Pedals", "Wave", "Score", "Background and blur", "Per-set settings",
 	};
 
 	for(const auto & header : categoryNames){
@@ -382,6 +396,7 @@ void State::updateOptions(){
 	_boolInfos[s_keyboard_highlight_key] = &keyboard.highlightKeys;
 	_boolInfos[s_keyboard_custom_colors_key] = &keyboard.customKeyColors;
 	_boolInfos[s_keyboard_minor_edges_key] = &keyboard.minorEdges;
+	_boolInfos[s_keyboard_upright_key] = &keyboard.upright;
 	_boolInfos[s_show_score_key] = &showScore;
 	_boolInfos[s_show_bg_img_key] = &background.image;
 	_boolInfos[s_show_notes_key] = &showNotes;
@@ -418,6 +433,8 @@ void State::updateOptions(){
 	_vecInfos[s_color_keyboard_minor_key] = &keyboard.minorColor[0];
 	_vecInfos[s_color_keyboard_key] = &keyboard.edgeColor;
 	_vecInfos[s_color_keyboard_bg_key] = &keyboard.backColor;
+	_vecInfos[s_color_keyboard_back_light_key] = &keyboard.backLightColor;
+	_vecInfos[s_color_keyboard_strip_light_key] = &keyboard.stripLightColor;
 
 	_vecInfos[s_color_lines_key] = &score.vLinesColor; // Retro compat
 	_vecInfos[s_color_lines_vertical_key] = &score.vLinesColor;
@@ -440,6 +457,16 @@ void State::updateOptions(){
 	_intInfos[s_sets_separator_key_key] = &setOptions.key;
 	_floatInfos[s_keyboard_size_key] = &keyboard.size;
 	_floatInfos[s_keyboard_minor_height_key] = &keyboard.minorHeight;
+	_floatInfos[s_keyboard_3d_fill_light_key] = &keyboard.fillLight;
+	_floatInfos[s_keyboard_3d_ambient_key] = &keyboard.ambientLight;
+	_floatInfos[s_keyboard_3d_note_light_key] = &keyboard.noteLight;
+	_floatInfos[s_keyboard_3d_note_radius_key] = &keyboard.noteLightRadius;
+	_floatInfos[s_keyboard_3d_key_speed_key] = &keyboard.keySpeed;
+	_floatInfos[s_keyboard_3d_back_light_key] = &keyboard.backLight;
+	_floatInfos[s_keyboard_3d_strip_light_key] = &keyboard.stripLight;
+	_floatInfos[s_keyboard_3d_back_radius_key] = &keyboard.backLightRadius;
+	_floatInfos[s_keyboard_3d_back_position_key] = &keyboard.backLightPosition;
+	_floatInfos[s_keyboard_3d_back_height_key] = &keyboard.backLightHeight;
 
 	_intInfos[s_min_key_key] = &minKey;
 	_intInfos[s_max_key_key] = &maxKey;
@@ -483,6 +510,7 @@ void State::updateOptions(){
 	_pathInfos[s_notes_major_img_path_key] = &notes.majorImagePath;
 	_pathInfos[s_notes_minor_img_path_key] = &notes.minorImagePath;
 	_pathInfos[s_flashes_img_path_key] = &flashes.imagePath;
+	_pathInfos[s_keyboard_upright_path_key] = &keyboard.uprightPath;
 	_intInfos[s_flashes_img_rows_key] = &flashes.texRowCount;
 	_intInfos[s_flashes_img_columns_key] = &flashes.texColCount;
 
@@ -880,8 +908,24 @@ void State::reset(){
 	keyboard.highlightKeys = true;
 	keyboard.minorEdges = true;
 	keyboard.customKeyColors = false;
-	keyboard.size = 0.25f;
+	keyboard.size = 0.2f;
 	keyboard.minorHeight = 0.6f;
+	keyboard.upright = false;
+	keyboard.uprightPath.clear();
+	keyboard.uprightHideNotes = false;
+	keyboard.fillLight = 0.7f;
+	keyboard.ambientLight = 0.7f;
+	keyboard.noteLight = 10.0f;
+	keyboard.noteLightRadius = 2.0f;
+	keyboard.keySpeed = 1.0f;
+	keyboard.backLight = 60.0f;
+	keyboard.backLightRadius = 1.3f;
+	keyboard.backLightPosition = 0.5f;
+	keyboard.backLightHeight = 10.0f;
+	keyboard.backLightColor = glm::vec3(1.0f, 0.72f, 0.38f);
+	keyboard.stripLight = 1.0f;
+	keyboard.stripLightColor = glm::vec3(1.0f, 0.93f, 0.82f);
+
 
 	for (int i = 0; i < layersMap.size(); ++i) {
 		layersMap[i] = i;

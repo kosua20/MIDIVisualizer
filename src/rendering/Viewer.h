@@ -115,6 +115,10 @@ private:
 
 	void showKeyboardOptions();
 
+	/// Upright piano shown instead of the flat keyboard (its .piano model loaded on demand).
+	bool uprightActive();
+
+
 	void showFlashOptions();
 
 	void showPedalOptions();

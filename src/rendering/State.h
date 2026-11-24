@@ -111,6 +111,21 @@ public:
 		bool highlightKeys; ///< Highlight pressed keys.
 		bool customKeyColors; ///< Use the custom colors above instead of the color of the notes.
 		bool minorEdges; ///< Show edges on minor keys.
+		float fillLight; ///< 3D light from the viewer.
+		float ambientLight; ///< 3D ambient light.
+		float noteLight; ///< Intensity of the light where a note touches its key.
+		float noteLightRadius; ///< Falloff radius of that light, in white key widths.
+		float keySpeed; ///< Speed of the key animation.
+		float backLight; ///< Constant warm bulb above the upright piano.
+		float backLightRadius; ///< Its falloff radius, in white key widths.
+		float backLightPosition; ///< Its position along the keyboard, 0 to 1.
+		float backLightHeight; ///< Its height above the white keys, in white key widths.
+		glm::vec3 backLightColor; ///< Its color.
+		float stripLight; ///< LED strip along the keyboard above the back of the keys.
+		glm::vec3 stripLightColor; ///< Its color.
+		bool upright; ///< Upright piano with its action instead of the flat keyboard.
+		std::vector<std::string> uprightPath; ///< Its .piano model.
+		bool uprightHideNotes = false; ///< Debug: no notes nor particles over the upright piano (not saved).
 	};
 
 	struct PedalsState {

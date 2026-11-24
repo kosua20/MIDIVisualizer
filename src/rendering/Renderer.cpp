@@ -2,6 +2,7 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "../helpers/ResourcesManager.h"
@@ -155,6 +156,7 @@ void Renderer::renderSetup(){
 	_programParticules.init("particles_vert", "particles_frag");
 	_programKeyMajors.init("majorKeys_vert", "majorKeys_frag");
 	_programKeyMinors.init("minorKeys_vert", "minorKeys_frag");
+	_upright.setup();
 	_programPedals.init("pedal_vert", "pedal_frag");
 	_programScoreBars.init("score_bars_vert", "score_bars_frag");
 	_programScoreLabels.init("score_labels_vert", "score_labels_frag");
@@ -207,6 +209,7 @@ void Renderer::setScaleAndMinorWidth(const float scale, const float minorWidth){
 	_programNotes.uniform("minorsWidth", minorWidth);
 	_programKeyMinors.use();
 	_programKeyMinors.uniform("minorsWidth", minorWidth);
+	_minorWidth = minorWidth;
 	glUseProgram(0);
 }
 
@@ -229,6 +232,7 @@ void Renderer::setKeyboardSizeAndFadeout(float keyboardHeight, float fadeOut){
 	_programKeyMinors.uniform("keyboardHeight", keyboardHeight);
 	_programKeyMajors.use();
 	_programKeyMajors.uniform("keyboardHeight", keyboardHeight);
+	_keyboardHeight = keyboardHeight;
 	_programFlashes.use();
 	_programFlashes.uniform("keyboardHeight", keyboardHeight);
 	glUseProgram(0);
@@ -258,6 +262,7 @@ void Renderer::setMinMaxKeys(int minKey, int minKeyMajor, int notesCount){
 	_programParticules.uniform("minNote", minKey);
 	_programParticules.uniform("notesCount", float(notesCount));
 	// Refresh score settings (used on CPU)
+	_minKey = minKey;
 	_minKeyMajor = minKeyMajor;
 	_keyCount = notesCount;
 	glUseProgram(0);
@@ -330,6 +335,11 @@ void Renderer::drawParticles(const std::shared_ptr<MIDIScene>& scene, float time
 void Renderer::drawNotes(const std::shared_ptr<MIDIScene>& scene, float time, const glm::vec2 & invScreenSize, const State::NotesState & state, bool reverseScroll, bool prepass){
 	
 	_programNotes.use();
+	_programNotes.uniform("customMinorShifts", _uprightNotes);
+	if(_uprightNotes){
+		const std::array<float, 12> offsets = _upright.minorOffsets();
+		_programNotes.uniforms("minorOffsets", offsets.size(), offsets.data());
+	}
 	
 	// Uniforms setup.
 	const float maxCornerRadius = 0.12f; // Internal tweaking to avoid notes whose edges are not timing-aligned.
@@ -429,6 +439,48 @@ void Renderer::drawKeyboard(const std::shared_ptr<MIDIScene>& scene, float, cons
 	
 	glBindVertexArray(0);
 	glUseProgram(0);
+}
+
+bool Renderer::updateKeyTravel(const std::shared_ptr<MIDIScene>& scene, float time, const State::KeyboardState & state, float * stepOut) {
+	// Key travel: a damped spring towards where the finger is, stiffer on the way down.
+	// The finger goes down in a time given by the velocity of the note: a soft note is pressed slowly,
+	// so the hammers start smoothly instead of reaching the string within a frame. It goes up at once.
+	// The slight overshoot is the key hitting the felt at the bottom, and bouncing back on release.
+	// Driven by the scene time, so that exports are deterministic; when paused or seeking, keys snap.
+	const auto& actives = scene->getActiveKeys();
+	const auto& velocities = scene->getActiveVelocities();
+	const float dt = time - _keyAnimTime;
+	if(stepOut){
+		*stepOut = dt;
+	}
+	_keyAnimTime = time;
+	const bool snap = dt <= 0.0f || dt > 0.25f;
+	const int substeps = snap ? 0 : int(std::ceil(dt / 0.001f));
+	const float h = substeps > 0 ? dt / float(substeps) : 0.0f;
+	const float speed = std::max(state.keySpeed, 0.01f);
+	for(size_t k = 0; k < actives.size(); ++k){
+		const float target = (state.highlightKeys && actives[k] >= 0) ? 1.0f : 0.0f;
+		if(snap){
+			_keyTravel[k] = target;
+			_keyPush[k] = target;
+			_keyVelocity[k] = 0.0f;
+			continue;
+		}
+		const bool pressing = target > 0.5f;
+		// Time for the finger to go down: 25 ms at full velocity, 100 ms for the softest notes, at speed 1.
+		const float downTime = (0.025f + 0.075f * (1.0f - glm::clamp(velocities[k], 0.0f, 1.0f))) / speed;
+		// Natural frequency (rad/s) and damping ratio: the key follows the finger.
+		const float omega = (pressing ? 75.0f : 40.0f) * speed;
+		const float zeta = pressing ? 0.55f : 0.5f;
+		for(int i = 0; i < substeps; ++i){
+			_keyPush[k] = pressing ? std::min(1.0f, _keyPush[k] + h / downTime) : 0.0f;
+			const float acc = omega * omega * (_keyPush[k] - _keyTravel[k]) - 2.0f * zeta * omega * _keyVelocity[k];
+			_keyVelocity[k] += acc * h;
+			_keyTravel[k] += _keyVelocity[k] * h;
+		}
+		_keyTravel[k] = glm::clamp(_keyTravel[k], -0.2f, 1.2f);
+	}
+	return snap;
 }
 
 void Renderer::drawPedals(const std::shared_ptr<MIDIScene>& scene, float time, const glm::vec2 & invScreenSize, const State::PedalsState & state, float keyboardHeight, bool horizontalMode) {
@@ -703,9 +755,61 @@ void Renderer::clean(){
 	_programParticules.clean();
 	_programKeyMinors.clean();
 	_programKeyMajors.clean();
+	_upright.clean();
 	_programPedals.clean();
 	_programWave.clean();
 	_programWaveNoise.clean();
 	_programScoreBars.clean();
 	_programScoreLabels.clean();
+}
+
+bool Renderer::loadUpright(const std::string & path){
+	if(path == _uprightPath && (_upright.loaded() || !_upright.error().empty())){
+		return _upright.loaded();
+	}
+	_uprightPath = path;
+	return _upright.load(path);
+}
+
+void Renderer::drawUpright(const std::shared_ptr<MIDIScene>& scene, float time, const glm::vec2 & invScreenSize, const State::KeyboardState & state, const ColorArray & majorColors, const ColorArray & minorColors, bool front) {
+	if(!_upright.loaded()){
+		return;
+	}
+	if(!front){
+		// Once per frame, before anything else of the piano: key travel and the actions.
+		float dt = 0.0f;
+		const bool snap = updateKeyTravel(scene, time, state, &dt);
+		_upright.update(_keyTravel, scene->getPedals().damper, dt, snap);
+	}
+	Upright::Settings settings;
+	settings.keyboardHeight = _keyboardHeight;
+	settings.minorWidth = _minorWidth;
+	settings.minKey = _minKey;
+	settings.maxKey = 127;
+	settings.minKeyMajor = _minKeyMajor;
+	settings.keyCount = _keyCount;
+	settings.fillLight = state.fillLight;
+	settings.ambientLight = state.ambientLight;
+	settings.backLight = state.backLight;
+	settings.backLightRadius = state.backLightRadius;
+	settings.backLightPosition = state.backLightPosition;
+	settings.backLightHeight = state.backLightHeight;
+	settings.backLightColor = state.backLightColor;
+	settings.stripLight = state.stripLight;
+	settings.stripLightColor = state.stripLightColor;
+	settings.noteLight = state.noteLight;
+	settings.noteLightRadius = state.noteLightRadius;
+	if(state.highlightKeys){
+		const auto& actives = scene->getActiveKeys();
+		for(int note = 0; note < 128; ++note){
+			const int set = actives[note];
+			if(set < 0){
+				continue;
+			}
+			const int pc = note % 12;
+			const bool minor = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+			settings.litNotes.emplace_back(note, minor ? minorColors[set] : majorColors[set]);
+		}
+	}
+	_upright.draw(front, invScreenSize, settings);
 }
