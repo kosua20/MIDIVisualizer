@@ -80,12 +80,23 @@ private:
 		int minNote = 0; ///< Notes the mesh is drawn for (the keys at both ends have their own shape).
 		int maxNote = 127;
 		int material = 0;
+		bool uv = false; ///< Has texture coordinates and tangents (.piano v4, textured materials).
 	};
 
 	struct Material {
 		glm::vec3 color{1.0f};
 		float specular = 0.0f;
 		float gloss = 1.0f;
+		int texture = -1; ///< Index in _textures, -1 for none.
+		float contrast = 0.0f; ///< How much the brightness of the texture varies the color.
+		float normalStrength = 0.0f; ///< Relief of its normal map.
+	};
+
+	/// A texture of the model (.piano v4): brightness detail and normal map, tiled.
+	struct Texture {
+		GLuint color = 0;
+		GLuint normal = 0;
+		float mean = 0.5f; ///< Mean brightness of the color map: the material keeps its color on average.
 	};
 
 	struct NoteState {
@@ -129,6 +140,7 @@ private:
 	bool _ready = false;
 	std::vector<Mesh> _meshes;
 	std::vector<Material> _materials;
+	std::vector<Texture> _textures;
 	std::string _error;
 
 	// Model constants (mod coordinates: x across in white key widths, y up, z towards the back).

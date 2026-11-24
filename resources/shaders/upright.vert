@@ -3,6 +3,8 @@
 // Upright piano mode: one template mesh drawn once per note (instanced), or once for rails and keybed.
 layout(location = 0) in vec3 v;
 layout(location = 1) in vec3 n;
+layout(location = 2) in vec2 uv; ///< Textured meshes only.
+layout(location = 3) in vec4 tangent; ///< xyz, w: handedness of the bitangent.
 
 #define MAX_INSTANCES 128
 uniform mat4 instances[MAX_INSTANCES]; ///< Model matrix of each note (or of the stretched rails).
@@ -16,6 +18,8 @@ out INTERFACE {
 	vec3 nor;
 	vec4 lightPos;
 	flat int instance;
+	vec2 uv;
+	vec4 tangent;
 } Out;
 
 void main(){
@@ -25,6 +29,8 @@ void main(){
 	Out.nor = normalize(mat3(model) * n);
 	Out.lightPos = lightViewProj * world;
 	Out.instance = gl_InstanceID;
+	Out.uv = uv;
+	Out.tangent = vec4(mat3(model) * tangent.xyz, tangent.w);
 	if(shadowPass){
 		gl_Position = Out.lightPos;
 		return;

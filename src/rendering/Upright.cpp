@@ -1,4 +1,5 @@
 #include "Upright.h"
+#include <lodepng/lodepng.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <cmath>
@@ -98,6 +99,11 @@ bool Upright::load(const std::string & path){
 	}
 	_meshes.clear();
 	_materials.clear();
+	for(Texture & tex : _textures){
+		glDeleteTextures(1, &tex.color);
+		glDeleteTextures(1, &tex.normal);
+	}
+	_textures.clear();
 	_error.clear();
 	_notes = {};
 	_prevTravel = {};
@@ -117,7 +123,7 @@ bool Upright::load(const std::string & path){
 	Reader r(data);
 	r.offset = 4;
 	const uint32_t version = r.get<uint32_t>();
-	if(version != 3){
+	if(version != 3 && version != 4){
 		_error = "Unsupported .piano version " + std::to_string(version);
 		return false;
 	}
@@ -158,7 +164,51 @@ bool Upright::load(const std::string & path){
 		m.color.b = r.get<float>();
 		m.specular = r.get<float>();
 		m.gloss = r.get<float>();
+		if(version >= 4){
+			m.texture = r.get<int32_t>();
+			m.contrast = r.get<float>();
+			m.normalStrength = r.get<float>();
+		}
 		_materials.push_back(m);
+	}
+	if(version >= 4){
+		// Textures: mean brightness, then the color (brightness) and normal maps as PNG, first row at the bottom.
+		const uint32_t textureCount = r.get<uint32_t>();
+		for(uint32_t i = 0; i < textureCount && r.ok; ++i){
+			Texture tex;
+			tex.mean = r.get<float>();
+			for(int k = 0; k < 2 && r.ok; ++k){
+				const uint32_t size = r.get<uint32_t>();
+				if(r.offset + size > data.size()){
+					r.ok = false;
+					break;
+				}
+				std::vector<unsigned char> pixels;
+				unsigned int w = 0, h = 0;
+				if(lodepng::decode(pixels, w, h, reinterpret_cast<const unsigned char*>(data.data() + r.offset), size, LCT_RGBA, 8) != 0){
+					r.ok = false;
+					break;
+				}
+				r.offset += size;
+				GLuint id = 0;
+				glGenTextures(1, &id);
+				glBindTexture(GL_TEXTURE_2D, id);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GLsizei(w), GLsizei(h), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+				glGenerateMipmap(GL_TEXTURE_2D);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+				glBindTexture(GL_TEXTURE_2D, 0);
+				(k == 0 ? tex.color : tex.normal) = id;
+			}
+			_textures.push_back(tex);
+		}
+		for(Material & m : _materials){
+			if(m.texture >= int(_textures.size())){
+				m.texture = -1;
+			}
+		}
 	}
 	const uint32_t meshCount = r.get<uint32_t>();
 	for(uint32_t i = 0; i < meshCount && r.ok; ++i){
@@ -170,7 +220,10 @@ bool Upright::load(const std::string & path){
 		mesh.minNote = int(r.get<uint32_t>());
 		mesh.maxNote = int(r.get<uint32_t>());
 		const uint32_t vertexCount = r.get<uint32_t>();
-		const std::vector<float> vertices = r.floats(size_t(vertexCount) * 6);
+		// v4: textured meshes also have (u, v, tangent xyz, handedness) per vertex.
+		mesh.uv = version >= 4 && r.get<uint32_t>() != 0;
+		const size_t stride = mesh.uv ? 12 : 6;
+		const std::vector<float> vertices = r.floats(size_t(vertexCount) * stride);
 		if(!r.ok || mesh.material >= int(_materials.size())){
 			break;
 		}
@@ -181,9 +234,16 @@ bool Upright::load(const std::string & path){
 		glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
 		glBufferData(GL_ARRAY_BUFFER, sizeof(float) * vertices.size(), vertices.data(), GL_STATIC_DRAW);
 		glEnableVertexAttribArray(0);
-		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+		const GLsizei bytes = GLsizei(stride * sizeof(float));
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, bytes, (void*)0);
 		glEnableVertexAttribArray(1);
-		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, bytes, (void*)(3 * sizeof(float)));
+		if(mesh.uv){
+			glEnableVertexAttribArray(2);
+			glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, bytes, (void*)(6 * sizeof(float)));
+			glEnableVertexAttribArray(3);
+			glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, bytes, (void*)(8 * sizeof(float)));
+		}
 		glBindVertexArray(0);
 		_meshes.push_back(mesh);
 	}
@@ -518,6 +578,16 @@ void Upright::drawMeshes(int frontFilter, bool shadowPass, const std::array<floa
 		_program.uniform("albedo", mat.color);
 		_program.uniform("specular", mat.specular);
 		_program.uniform("gloss", mat.gloss);
+		const bool textured = !shadowPass && mesh.uv && mat.texture >= 0;
+		_program.uniform("textured", textured);
+		if(textured){
+			const Texture & tex = _textures[mat.texture];
+			_program.texture("colorTex", tex.color, GL_TEXTURE_2D);
+			_program.texture("normalTex", tex.normal, GL_TEXTURE_2D);
+			_program.uniform("texMean", tex.mean);
+			_program.uniform("texContrast", mat.contrast);
+			_program.uniform("normalStrength", mat.normalStrength);
+		}
 		glBindVertexArray(mesh.vao);
 		glDrawArraysInstanced(GL_TRIANGLES, 0, mesh.count, GLsizei(count));
 	}

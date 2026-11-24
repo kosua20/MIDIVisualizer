@@ -5,6 +5,8 @@ in INTERFACE {
 	vec3 nor;
 	vec4 lightPos;
 	flat int instance;
+	vec2 uv;
+	vec4 tangent;
 } In;
 
 #define MAX_INSTANCES 128
@@ -39,6 +41,13 @@ uniform vec3 noteLightColors[MAX_NOTE_LIGHTS];
 uniform int noteLightCount = 0;
 uniform float noteLight = 10.0;
 uniform float noteLightRadius = 2.0;
+// Textured materials (.piano v4): brightness detail around the material color, and relief from a normal map.
+uniform bool textured = false;
+uniform sampler2D colorTex;
+uniform sampler2D normalTex;
+uniform float texMean = 0.5;
+uniform float texContrast = 0.0;
+uniform float normalStrength = 0.0;
 
 out vec4 fragColor;
 
@@ -82,10 +91,19 @@ void main(){
 	}
 	vec3 n = normalize(In.nor);
 	vec3 v = normalize(eye - In.pos);
-	if(dot(n, v) < 0.0){
+	vec3 base = albedo * instanceColors[In.instance];
+	if(textured){
+		float lum = texture(colorTex, In.uv).r;
+		base *= max(1.0 + (lum / max(texMean, 1e-3) - 1.0) * texContrast, 0.0);
+		vec3 nm = texture(normalTex, In.uv).rgb * 2.0 - 1.0;
+		nm.xy *= normalStrength;
+		vec3 t = normalize(In.tangent.xyz - n * dot(n, In.tangent.xyz));
+		vec3 b = cross(n, t) * In.tangent.w;
+		n = normalize(t * nm.x + b * nm.y + n * nm.z);
+	}
+	if(dot(normalize(In.nor), v) < 0.0){
 		n = -n;
 	}
-	vec3 base = albedo * instanceColors[In.instance];
 	vec3 p = In.pos;
 
 	// Ambient light takes the color of the bulb: the whole scene is bathed in its warmth.
