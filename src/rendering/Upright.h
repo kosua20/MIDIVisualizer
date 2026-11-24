@@ -135,6 +135,8 @@ private:
 	glm::mat4 about(const glm::vec2 & pivot, float angle) const;
 
 	void drawMeshes(int frontFilter, bool shadowPass, const std::array<float, 128> & anchor, const std::vector<int> & notes, float railLeft, float railRight);
+	/// Depth only, with a program of its own (the map of the LED strip).
+	void drawDepth(ShaderProgram & program, const std::array<float, 128> & anchor, const std::vector<int> & notes, float railLeft, float railRight);
 
 	ShaderProgram _program;
 	bool _ready = false;
@@ -166,6 +168,16 @@ private:
 	GLuint _shadowFramebuffer = 0;
 	GLuint _shadowTexture = 0;
 	int _shadowSize = 2048;
+	/// Second map of the bulb, looking back (the action above it, the strings, the harp).
+	GLuint _shadowBackFramebuffer = 0;
+	GLuint _shadowBackTexture = 0;
+	glm::mat4 _lightViewProjBack{1.0f};
+	/// Map of the LED strip, by x and by angle around it (upright_strip.vert), and its program.
+	ShaderProgram _stripProgram;
+	GLuint _stripFramebuffer = 0;
+	GLuint _stripTexture = 0;
+	glm::ivec2 _stripSize{2048, 1024};
+	glm::vec2 _stripMapX{0.0f, 1.0f};
 	glm::mat4 _lightViewProj{1.0f};
 	glm::mat4 _viewProj{1.0f};
 	glm::vec3 _eye{0.0f};

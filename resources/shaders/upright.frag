@@ -19,7 +19,12 @@ uniform float specular;
 uniform float gloss;
 uniform vec3 eye;
 uniform sampler2D shadowMap;
-uniform mat4 lightViewProj; ///< Shadow map of the bulb.
+uniform mat4 lightViewProj; ///< Shadow map of the bulb, looking down.
+uniform sampler2D shadowMapBack;
+uniform mat4 lightViewProjBack; ///< Its second map, looking back.
+uniform sampler2D stripShadowMap; ///< Shadow map of the LED strip (upright_strip.vert).
+uniform vec2 stripMapX;
+uniform float stripMapRange = 40.0;
 uniform float lightNear = 0.5; ///< Planes of its perspective.
 uniform float lightFar = 120.0;
 uniform bool shadowPass = false;
@@ -51,15 +56,16 @@ uniform float normalStrength = 0.0;
 
 out vec4 fragColor;
 
-/// Shadow of the bulb: a perspective map seen from the bulb, looking down. Depths are compared along its axis,
-/// in world units (the map depth is linearized). Above the bulb or outside its frustum, lit.
+/// Shadow of the bulb in one of its maps: a perspective map seen from the bulb. Depths are compared along its axis,
+/// in world units (the map depth is linearized). inside: false when the point is outside that map (then lit).
 /// n: normal facing the bulb, the lookup is made just off the surface.
-float shadow(vec3 n){
-	vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+float shadowIn(sampler2D map, mat4 viewProj, vec3 n, out bool inside){
+	inside = false;
+	vec2 texel = 1.0 / vec2(textureSize(map, 0));
 	// The map holds the faces turned away from the bulb (its view flips the winding, culling keeps those):
 	// lit surfaces never shadow themselves, a small offset is enough and the shadows stay attached.
 	const float bias = 0.01;
-	vec4 lp = lightViewProj * vec4(In.pos + n * 0.02, 1.0);
+	vec4 lp = viewProj * vec4(In.pos + n * 0.02, 1.0);
 	if(lp.w <= lightNear){
 		return 1.0;
 	}
@@ -67,12 +73,50 @@ float shadow(vec3 n){
 	if(any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))){
 		return 1.0;
 	}
+	inside = true;
 	float lit = 0.0;
 	for(int i = -1; i <= 1; ++i){
 		for(int j = -1; j <= 1; ++j){
-			float d = texture(shadowMap, p.xy + vec2(i, j) * texel).r * 2.0 - 1.0;
+			float d = texture(map, p.xy + vec2(i, j) * texel).r * 2.0 - 1.0;
 			float occluder = 2.0 * lightNear * lightFar / (lightFar + lightNear - d * (lightFar - lightNear));
 			lit += (lp.w - bias > occluder) ? 0.0 : 1.0;
+		}
+	}
+	return lit / 9.0;
+}
+
+/// Shadow of the bulb: two maps, one looking down (keys, levers), one looking back (action, strings, harp).
+float shadow(vec3 n){
+	vec3 d = In.pos - backLightPos;
+	bool inside;
+	if(d.z > -d.y){
+		float s = shadowIn(shadowMapBack, lightViewProjBack, n, inside);
+		if(inside){
+			return s;
+		}
+	}
+	float s = shadowIn(shadowMap, lightViewProj, n, inside);
+	if(inside){
+		return s;
+	}
+	return shadowIn(shadowMapBack, lightViewProjBack, n, inside);
+}
+
+/// Shadow of the LED strip (upright_strip.vert): looked up at the angle of the point around the strip.
+float stripShadow(vec3 n){
+	vec3 q = In.pos + n * 0.03;
+	vec2 rel = vec2(q.z - stripPos.y, q.y - stripPos.x);
+	float r = length(rel);
+	vec2 size = vec2(textureSize(stripShadowMap, 0));
+	vec2 uv = vec2((clamp(q.x, stripEnds.x, stripEnds.y) - stripMapX.x) / (stripMapX.y - stripMapX.x),
+				   atan(rel.y, rel.x) / 6.28318531 + 0.5);
+	// A neighbouring texel sees the same surface a bit further or closer: allow for it.
+	float bias = 0.02 + r * 2.0 * 6.28318531 / size.y;
+	float lit = 0.0;
+	for(int i = -1; i <= 1; ++i){
+		for(int j = -1; j <= 1; ++j){
+			float occluder = texture(stripShadowMap, uv + vec2(i, j) / size).r * stripMapRange;
+			lit += (r - bias > occluder) ? 0.0 : 1.0;
 		}
 	}
 	return lit / 9.0;
@@ -128,7 +172,8 @@ void main(){
 		float ds = length(toStrip);
 		vec3 ls = toStrip / max(ds, 1e-4);
 		float fall = stripLight * 0.6 / (1.0 + ds);
-		color += shade(n, v, ls, base, gloss, specular * 0.6, stripLightColor, fall);
+		vec3 ns = dot(normalize(In.nor), ls) < 0.0 ? -normalize(In.nor) : normalize(In.nor);
+		color += shade(n, v, ls, base, gloss, specular * 0.6, stripLightColor, fall * stripShadow(ns));
 	}
 
 	// Light from the point where each played note touches its key.

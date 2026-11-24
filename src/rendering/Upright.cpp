@@ -33,6 +33,7 @@ static const float kStripHeight = 1.5f; ///< LED strip above the keys: height ab
 static const float kStripBack = 0.8f; ///< and how far in front of the back end of the visible keys.
 static const float kLightNear = 0.5f; ///< Planes of the shadow map of the bulb.
 static const float kLightFar = 120.0f;
+static const float kStripMapRange = 40.0f; ///< Largest distance to the LED strip in its shadow map.
 static const float kPedalTime = 0.04f; ///< s, the damper lift rod following the sustain pedal.
 static const int kMaxInstances = 128;
 
@@ -68,12 +69,13 @@ struct Reader {
 
 }
 
-void Upright::setup(){
-	_program.init("upright_vert", "upright_frag");
+namespace {
 
-	glGenTextures(1, &_shadowTexture);
-	glBindTexture(GL_TEXTURE_2D, _shadowTexture);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, _shadowSize, _shadowSize, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+/// A depth-only render target sampled as a texture (shadow maps).
+void createDepthTarget(GLuint & texture, GLuint & framebuffer, int width, int height){
+	glGenTextures(1, &texture);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -81,12 +83,33 @@ void Upright::setup(){
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
 	glBindTexture(GL_TEXTURE_2D, 0);
 
-	glGenFramebuffers(1, &_shadowFramebuffer);
-	glBindFramebuffer(GL_FRAMEBUFFER, _shadowFramebuffer);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, _shadowTexture, 0);
+	glGenFramebuffers(1, &framebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
 	glDrawBuffer(GL_NONE);
 	glReadBuffer(GL_NONE);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void deleteDepthTarget(GLuint & texture, GLuint & framebuffer){
+	if(framebuffer){
+		glDeleteFramebuffers(1, &framebuffer);
+		framebuffer = 0;
+	}
+	if(texture){
+		glDeleteTextures(1, &texture);
+		texture = 0;
+	}
+}
+
+}
+
+void Upright::setup(){
+	_program.init("upright_vert", "upright_frag");
+	_stripProgram.init("upright_strip_vert", "upright_strip_frag");
+	createDepthTarget(_shadowTexture, _shadowFramebuffer, _shadowSize, _shadowSize);
+	createDepthTarget(_shadowBackTexture, _shadowBackFramebuffer, _shadowSize, _shadowSize);
+	createDepthTarget(_stripTexture, _stripFramebuffer, _stripSize.x, _stripSize.y);
 	checkGLError();
 	_ready = true;
 }
@@ -554,6 +577,25 @@ void Upright::instances(const Mesh & mesh, const std::array<float, 128> & anchor
 	}
 }
 
+void Upright::drawDepth(ShaderProgram & program, const std::array<float, 128> & anchor, const std::vector<int> & notes, float railLeft, float railRight){
+	// Only the instances: the program of a depth map has no other uniform (setting a missing one would write
+	// to location 0).
+	std::vector<glm::mat4> mats;
+	std::vector<glm::vec3> tints;
+	std::vector<glm::vec3> glows;
+	for(const Mesh & mesh : _meshes){
+		instances(mesh, anchor, notes, railLeft, railRight, mats, tints, glows);
+		if(mats.empty()){
+			continue;
+		}
+		const size_t count = std::min(mats.size(), size_t(kMaxInstances));
+		program.uniforms("instances", count, mats.data());
+		glBindVertexArray(mesh.vao);
+		glDrawArraysInstanced(GL_TRIANGLES, 0, mesh.count, GLsizei(count));
+	}
+	glBindVertexArray(0);
+}
+
 void Upright::drawMeshes(int frontFilter, bool shadowPass, const std::array<float, 128> & anchor, const std::vector<int> & notes, float railLeft, float railRight){
 	std::vector<glm::mat4> mats;
 	std::vector<glm::vec3> tints;
@@ -673,7 +715,7 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 	// LED strip: along the whole keyboard, above the back of the visible keys.
 	_program.uniform("stripLight", settings.stripLight);
 	_program.uniform("stripLightColor", settings.stripLightColor);
-	_program.uniform("stripPos", glm::vec2(kStripHeight, _visibleEnd - kStripBack));
+	_program.uniform("stripPos", glm::vec2(kStripHeight, _visibleEnd - kStripBack));	// also below, for its map
 	_program.uniform("stripEnds", glm::vec2(railLeft, railRight));
 	_program.uniform("noteLight", settings.noteLight);
 	_program.uniform("noteLightRadius", settings.noteLightRadius);
@@ -712,27 +754,56 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 	glDepthFunc(GL_LESS);
 	glDepthMask(GL_TRUE);
 
+	// The LED strip map covers the strip and a little more on both sides.
+	const glm::vec2 stripPos(kStripHeight, _visibleEnd - kStripBack);
+	_stripMapX = glm::vec2(railLeft - 2.0f, railRight + 2.0f);
+	_program.uniform("stripMapX", _stripMapX);
+	_program.uniform("stripMapRange", kStripMapRange);
+
 	if(!front){
-		// Shadow map of the bulb: a point light, so a perspective map from the bulb itself, looking down with a wide
-		// field of view (160 deg: the whole keyboard and the action below the bulb). What is above it is lit.
-		// upright.frag linearizes its depth with the same planes.
-		const glm::mat4 lightView = glm::lookAt(bulb, bulb - glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+		// Shadow maps of the bulb: a point light, so perspective maps from the bulb itself with a wide field of view
+		// (160 deg). One looks down (keys, levers), one looks back (the action above the bulb, the strings, the harp).
+		// upright.frag linearizes their depth with the same planes.
 		const glm::mat4 lightProj = glm::perspective(glm::radians(160.0f), 1.0f, kLightNear, kLightFar);
-		_lightViewProj = lightProj * lightView;
+		_lightViewProj = lightProj * glm::lookAt(bulb, bulb - glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+		_lightViewProjBack = lightProj * glm::lookAt(bulb, bulb + glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 		_program.uniform("lightNear", kLightNear);
 		_program.uniform("lightFar", kLightFar);
-		_program.uniform("lightViewProj", _lightViewProj);
 
 		GLint previousFramebuffer = 0;
 		GLint viewport[4];
 		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousFramebuffer);
 		glGetIntegerv(GL_VIEWPORT, viewport);
-		// Not sampled while it is the render target.
+		// Not sampled while they are render targets.
 		_program.texture("shadowMap", 0, GL_TEXTURE_2D);
-		glBindFramebuffer(GL_FRAMEBUFFER, _shadowFramebuffer);
-		glViewport(0, 0, _shadowSize, _shadowSize);
+		_program.texture("shadowMapBack", 0, GL_TEXTURE_2D);
+		_program.texture("stripShadowMap", 0, GL_TEXTURE_2D);
+		const std::array<std::pair<GLuint, glm::mat4>, 2> bulbMaps = {{ {_shadowFramebuffer, _lightViewProj}, {_shadowBackFramebuffer, _lightViewProjBack} }};
+		for(const auto & map : bulbMaps){
+			glBindFramebuffer(GL_FRAMEBUFFER, map.first);
+			glViewport(0, 0, _shadowSize, _shadowSize);
+			glClear(GL_DEPTH_BUFFER_BIT);
+			_program.uniform("shadowViewProj", map.second);
+			drawMeshes(-1, true, anchor, notes, railLeft, railRight);
+		}
+
+		// LED strip: its own program, both faces (the map has no consistent winding).
+		const GLboolean culling = glIsEnabled(GL_CULL_FACE);
+		glDisable(GL_CULL_FACE);
+		glBindFramebuffer(GL_FRAMEBUFFER, _stripFramebuffer);
+		glViewport(0, 0, _stripSize.x, _stripSize.y);
+		glClearDepth(1.0);
 		glClear(GL_DEPTH_BUFFER_BIT);
-		drawMeshes(-1, true, anchor, notes, railLeft, railRight);
+		_stripProgram.use();
+		_stripProgram.uniform("stripPos", stripPos);
+		_stripProgram.uniform("stripMapX", _stripMapX);
+		_stripProgram.uniform("stripMapRange", kStripMapRange);
+		_stripProgram.uniform("stripMapSize", glm::vec2(_stripSize));
+		drawDepth(_stripProgram, anchor, notes, railLeft, railRight);
+		_program.use();
+		if(culling){
+			glEnable(GL_CULL_FACE);
+		}
 		glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFramebuffer));
 		glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 
@@ -742,8 +813,11 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 	}
 	_program.uniform("viewProj", _viewProj);
 	_program.uniform("lightViewProj", _lightViewProj);
+	_program.uniform("lightViewProjBack", _lightViewProjBack);
 	_program.uniform("depthRange", glm::vec2(0.0f, 1.0f));
 	_program.texture("shadowMap", _shadowTexture, GL_TEXTURE_2D);
+	_program.texture("shadowMapBack", _shadowBackTexture, GL_TEXTURE_2D);
+	_program.texture("stripShadowMap", _stripTexture, GL_TEXTURE_2D);
 	drawMeshes(front ? 1 : 0, false, anchor, notes, railLeft, railRight);
 
 	glDisable(GL_DEPTH_TEST);
@@ -754,13 +828,9 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 void Upright::clean(){
 	load("");
 	_program.clean();
-	if(_shadowFramebuffer){
-		glDeleteFramebuffers(1, &_shadowFramebuffer);
-		_shadowFramebuffer = 0;
-	}
-	if(_shadowTexture){
-		glDeleteTextures(1, &_shadowTexture);
-		_shadowTexture = 0;
-	}
+	_stripProgram.clean();
+	deleteDepthTarget(_shadowTexture, _shadowFramebuffer);
+	deleteDepthTarget(_shadowBackTexture, _shadowBackFramebuffer);
+	deleteDepthTarget(_stripTexture, _stripFramebuffer);
 	_ready = false;
 }

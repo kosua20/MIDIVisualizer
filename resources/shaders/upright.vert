@@ -10,6 +10,7 @@ layout(location = 3) in vec4 tangent; ///< xyz, w: handedness of the bitangent.
 uniform mat4 instances[MAX_INSTANCES]; ///< Model matrix of each note (or of the stretched rails).
 uniform mat4 viewProj;
 uniform mat4 lightViewProj;
+uniform mat4 shadowViewProj; ///< Shadow pass: the map being rendered.
 uniform bool shadowPass = false;
 uniform vec2 depthRange = vec2(0.0, 1.0); ///< Fraction of the depth buffer used by this pass.
 
@@ -32,7 +33,7 @@ void main(){
 	Out.uv = uv;
 	Out.tangent = vec4(mat3(model) * tangent.xyz, tangent.w);
 	if(shadowPass){
-		gl_Position = Out.lightPos;
+		gl_Position = shadowViewProj * world;
 		return;
 	}
 	gl_Position = viewProj * world;
