@@ -35,12 +35,6 @@ public:
 		glm::vec3 stripLightColor{1.0f, 0.93f, 0.82f};
 		float noteLight = 10.0f;
 		float noteLightRadius = 2.0f;
-		/// Camera: look-at point (x as a fraction of the keyboard), pitch, yaw, distance, vertical fov.
-		glm::vec3 cameraTarget{0.5f, 4.0f, 13.72f};
-		float cameraPitch = 55.0f;
-		float cameraYaw = 0.0f;
-		float cameraDistance = 50.0f;
-		float cameraFov = 35.0f;
 		/// Played notes and the color of their light.
 		std::vector<std::pair<int, glm::vec3>> litNotes;
 	};
@@ -63,7 +57,7 @@ public:
 	}
 
 	/// Fixed camera of the model, for a frame of this size and this many white keys.
-	glm::mat4 camera(const glm::vec2 & screen, float count, const Settings & settings, glm::vec3 * eye) const;
+	glm::mat4 camera(const glm::vec2 & screen, float count, glm::vec3 * eye) const;
 
 	/// Advance the simulation of every note. travel: 0 rest, 1 key at the bottom. pedal: damper (sustain) pedal,
 	/// 0 up, 1 down. snap: jump to the steady state.

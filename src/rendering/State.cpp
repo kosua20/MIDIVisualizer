@@ -270,13 +270,6 @@ void State::defineOptions(){
 	_sharedInfos[s_color_keyboard_strip_light_key] = {Category::KEYBOARD, s_color_keyboard_strip_light_dsc, Type::COLOR};
 	_sharedInfos[s_keyboard_upright_key] 		= {Category::KEYBOARD, s_keyboard_upright_dsc, Type::BOOLEAN};
 	_sharedInfos[s_keyboard_upright_path_key] 	= {Category::KEYBOARD, s_keyboard_upright_path_dsc, Type::PATH};
-	_sharedInfos[s_keyboard_upright_camera_x_key] = {Category::KEYBOARD, s_keyboard_upright_camera_x_dsc, Type::FLOAT, {0.0f, 1.0f}};
-	_sharedInfos[s_keyboard_upright_camera_y_key] = {Category::KEYBOARD, s_keyboard_upright_camera_y_dsc, Type::FLOAT, {-10.0f, 30.0f}};
-	_sharedInfos[s_keyboard_upright_camera_z_key] = {Category::KEYBOARD, s_keyboard_upright_camera_z_dsc, Type::FLOAT, {-10.0f, 30.0f}};
-	_sharedInfos[s_keyboard_upright_camera_pitch_key] = {Category::KEYBOARD, s_keyboard_upright_camera_pitch_dsc, Type::FLOAT, {-89.0f, 89.0f}};
-	_sharedInfos[s_keyboard_upright_camera_yaw_key] = {Category::KEYBOARD, s_keyboard_upright_camera_yaw_dsc, Type::FLOAT, {-180.0f, 180.0f}};
-	_sharedInfos[s_keyboard_upright_camera_distance_key] = {Category::KEYBOARD, s_keyboard_upright_camera_distance_dsc, Type::FLOAT, {5.0f, 250.0f}};
-	_sharedInfos[s_keyboard_upright_camera_fov_key] = {Category::KEYBOARD, s_keyboard_upright_camera_fov_dsc, Type::FLOAT, {5.0f, 100.0f}};
 
 
 	// Score
@@ -518,13 +511,6 @@ void State::updateOptions(){
 	_pathInfos[s_notes_minor_img_path_key] = &notes.minorImagePath;
 	_pathInfos[s_flashes_img_path_key] = &flashes.imagePath;
 	_pathInfos[s_keyboard_upright_path_key] = &keyboard.uprightPath;
-	_floatInfos[s_keyboard_upright_camera_x_key] = &keyboard.cameraTarget.x;
-	_floatInfos[s_keyboard_upright_camera_y_key] = &keyboard.cameraTarget.y;
-	_floatInfos[s_keyboard_upright_camera_z_key] = &keyboard.cameraTarget.z;
-	_floatInfos[s_keyboard_upright_camera_pitch_key] = &keyboard.cameraPitch;
-	_floatInfos[s_keyboard_upright_camera_yaw_key] = &keyboard.cameraYaw;
-	_floatInfos[s_keyboard_upright_camera_distance_key] = &keyboard.cameraDistance;
-	_floatInfos[s_keyboard_upright_camera_fov_key] = &keyboard.cameraFov;
 	_intInfos[s_flashes_img_rows_key] = &flashes.texRowCount;
 	_intInfos[s_flashes_img_columns_key] = &flashes.texColCount;
 
@@ -927,13 +913,6 @@ void State::reset(){
 	keyboard.upright = false;
 	keyboard.uprightPath.clear();
 	keyboard.uprightHideNotes = false;
-	keyboard.cameraTarget.x = 0.5f;
-	keyboard.cameraTarget.y = 4.0f;
-	keyboard.cameraTarget.z = 13.72f;
-	keyboard.cameraPitch = 55.0f;
-	keyboard.cameraYaw = 0.0f;
-	keyboard.cameraDistance = 50.0f;
-	keyboard.cameraFov = 35.0f;
 	keyboard.fillLight = 0.7f;
 	keyboard.ambientLight = 0.7f;
 	keyboard.noteLight = 10.0f;

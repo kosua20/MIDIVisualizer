@@ -22,6 +22,12 @@ static const glm::vec2 kCushionFelt(kTau * 30.0f, 1.5f); ///< Hammer rail felt: 
 static const glm::vec2 kBackcheckFelt(kTau * 25.0f, 1.2f);
 static const glm::vec2 kJackSpring(kTau * 18.0f, 0.35f);
 static const float kKeyGlow = 0.9f; ///< Light inside a key pressed to the bottom.
+// Fixed camera of the upright action (owner's values, 24.11.2026; 22.11: up 4, pitch 55, distance 50).
+static const glm::vec3 kActionTarget(0.5f, 10.0f, 13.72f); ///< Look-at point: x as a fraction of the keyboard, y up, z back.
+static const float kActionPitch = 20.0f; ///< Below the horizon, degrees.
+static const float kActionYaw = 0.0f;
+static const float kActionDistance = 60.0f; ///< From the look-at point, white key widths.
+static const float kActionFov = 35.0f; ///< Vertical field of view, degrees.
 static const float kStripHeight = 1.5f; ///< LED strip above the keys: height above the white keys, white key widths.
 static const float kStripBack = 0.8f; ///< and how far in front of the back end of the visible keys.
 static const float kLightNear = 0.5f; ///< Planes of the shadow map of the bulb.
@@ -518,14 +524,14 @@ void Upright::drawMeshes(int frontFilter, bool shadowPass, const std::array<floa
 	glBindVertexArray(0);
 }
 
-glm::mat4 Upright::camera(const glm::vec2 & screen, float count, const Settings & settings, glm::vec3 * eyeOut) const {
-	// An ordinary perspective centred on the screen, orbiting a look-at point. The default view was chosen by
-	// the owner (22.11.2026): look-at above the levers, pitch 55, yaw 0, distance 50, fov 35.
-	const float pitch = glm::radians(settings.cameraPitch);
-	const float yaw = glm::radians(settings.cameraYaw);
+glm::mat4 Upright::camera(const glm::vec2 & screen, float count, glm::vec3 * eyeOut) const {
+	// Chosen by the owner with a free camera (22.11.2026, changed 24.11.2026): an ordinary perspective centred on the screen,
+	// looking at a point above the levers.
+	const float pitch = glm::radians(kActionPitch);
+	const float yaw = glm::radians(kActionYaw);
 	const glm::vec3 dir(std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch));
-	const glm::vec3 target(settings.cameraTarget.x * count, settings.cameraTarget.y, settings.cameraTarget.z);
-	const glm::vec3 eye = target - dir * std::max(settings.cameraDistance, 0.1f);
+	const glm::vec3 target(kActionTarget.x * count, kActionTarget.y, kActionTarget.z);
+	const glm::vec3 eye = target - dir * kActionDistance;
 	if(eyeOut){
 		*eyeOut = eye;
 	}
@@ -541,7 +547,7 @@ glm::mat4 Upright::camera(const glm::vec2 & screen, float count, const Settings 
 		view[c][2] = -dir[c];
 	}
 	view[3] = glm::vec4(-glm::dot(camRight, eye), -glm::dot(camUp, eye), glm::dot(dir, eye), 1.0f);
-	const glm::mat4 proj = glm::perspective(glm::radians(glm::clamp(settings.cameraFov, 1.0f, 170.0f)), screen.x / screen.y, 0.2f, 800.0f);
+	const glm::mat4 proj = glm::perspective(glm::radians(kActionFov), screen.x / screen.y, 0.2f, 800.0f);
 	return proj * view;
 }
 
@@ -580,9 +586,9 @@ void Upright::draw(bool front, const glm::vec2 & invScreenSize, const Settings &
 	const float railLeft = anchor[notes.front()] - _railMargin;
 	const float railRight = anchor[notes.back()] + _railMargin;
 
-	// Camera.
+	// Fixed camera.
 	const float count = float(settings.keyCount);
-	_viewProj = camera(screen, count, settings, &_eye);
+	_viewProj = camera(screen, count, &_eye);
 
 	_program.use();
 	_program.uniform("eye", _eye);
