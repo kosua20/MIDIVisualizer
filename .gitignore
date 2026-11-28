@@ -14,3 +14,5 @@ x64/
 */xcuserdata/*
 dependencies/
 libs/ffmpeg
+/tools/piano/model/
+*.piano
